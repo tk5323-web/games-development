@@ -1,0 +1,237 @@
+import pygame
+import random
+import math
+
+# Initialize Pygame
+pygame.init()
+
+# Screen dimensions
+SCREEN_WIDTH = 800
+SCREEN_HEIGHT = 600
+
+# Colors
+BLACK = (0, 0, 0)
+WHITE = (255, 255, 255)
+GREEN = (0, 255, 0)
+RED = (255, 0, 0)
+YELLOW = (255, 255, 0)
+
+# Create the game window
+screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
+pygame.display.set_caption("Spaceship Game")
+clock = pygame.time.Clock()
+font = pygame.font.Font(None, 36)
+
+# Game variables
+running = True
+score = 0
+game_over = False
+
+
+class Player(pygame.sprite.Sprite):
+    """Player spaceship class"""
+    def __init__(self):
+        super().__init__()
+        self.image = pygame.Surface((40, 40))
+        self.image.fill(GREEN)
+        self.rect = self.image.get_rect()
+        self.rect.centerx = SCREEN_WIDTH // 2
+        self.rect.bottom = SCREEN_HEIGHT - 10
+        self.speed = 5
+        self.health = 100
+
+    def update(self):
+        """Update player position based on key presses"""
+        keys = pygame.key.get_pressed()
+        if keys[pygame.K_LEFT] and self.rect.left > 0:
+            self.rect.x -= self.speed
+        if keys[pygame.K_RIGHT] and self.rect.right < SCREEN_WIDTH:
+            self.rect.x += self.speed
+        if keys[pygame.K_UP] and self.rect.top > 0:
+            self.rect.y -= self.speed
+        if keys[pygame.K_DOWN] and self.rect.bottom < SCREEN_HEIGHT:
+            self.rect.y += self.speed
+
+    def shoot(self):
+        """Create a bullet from the player"""
+        bullet = Bullet(self.rect.centerx, self.rect.top)
+        all_sprites.add(bullet)
+        bullets.add(bullet)
+
+
+class Enemy(pygame.sprite.Sprite):
+    """Enemy spaceship class"""
+    def __init__(self):
+        super().__init__()
+        self.image = pygame.Surface((30, 30))
+        self.image.fill(RED)
+        self.rect = self.image.get_rect()
+        self.rect.x = random.randint(0, SCREEN_WIDTH - self.rect.width)
+        self.rect.y = random.randint(-100, -40)
+        self.speed = random.randint(1, 3)
+        self.health = 20
+
+    def update(self):
+        """Move enemy down the screen"""
+        self.rect.y += self.speed
+        # Remove if out of bounds
+        if self.rect.top > SCREEN_HEIGHT:
+            self.kill()
+
+
+class Bullet(pygame.sprite.Sprite):
+    """Bullet class"""
+    def __init__(self, x, y):
+        super().__init__()
+        self.image = pygame.Surface((5, 15))
+        self.image.fill(YELLOW)
+        self.rect = self.image.get_rect()
+        self.rect.centerx = x
+        self.rect.bottom = y
+        self.speed = -10
+
+    def update(self):
+        """Move bullet upward"""
+        self.rect.y += self.speed
+        # Remove if out of bounds
+        if self.rect.bottom < 0:
+            self.kill()
+
+
+class ExplosionParticle(pygame.sprite.Sprite):
+    """Explosion particle for visual effects"""
+    def __init__(self, x, y):
+        super().__init__()
+        self.image = pygame.Surface((5, 5))
+        self.image.fill(YELLOW)
+        self.rect = self.image.get_rect()
+        self.rect.center = (x, y)
+        self.speed_x = random.randint(-5, 5)
+        self.speed_y = random.randint(-5, 5)
+        self.lifetime = 20
+
+    def update(self):
+        """Update particle position and lifetime"""
+        self.rect.x += self.speed_x
+        self.rect.y += self.speed_y
+        self.lifetime -= 1
+        if self.lifetime <= 0:
+            self.kill()
+
+
+def create_explosion(x, y):
+    """Create explosion effect at given position"""
+    for _ in range(10):
+        particle = ExplosionParticle(x, y)
+        all_sprites.add(particle)
+        explosions.add(particle)
+
+
+def draw_game_over_screen():
+    """Draw game over screen"""
+    screen.fill(BLACK)
+    game_over_text = font.render("GAME OVER", True, RED)
+    score_text = font.render(f"Final Score: {score}", True, WHITE)
+    restart_text = pygame.font.Font(None, 24).render("Press R to Restart or Q to Quit", True, WHITE)
+    
+    screen.blit(game_over_text, (SCREEN_WIDTH // 2 - game_over_text.get_width() // 2, 150))
+    screen.blit(score_text, (SCREEN_WIDTH // 2 - score_text.get_width() // 2, 250))
+    screen.blit(restart_text, (SCREEN_WIDTH // 2 - restart_text.get_width() // 2, 350))
+    pygame.display.flip()
+
+
+# Sprite groups
+all_sprites = pygame.sprite.Group()
+enemies = pygame.sprite.Group()
+bullets = pygame.sprite.Group()
+explosions = pygame.sprite.Group()
+
+# Create player
+player = Player()
+all_sprites.add(player)
+
+# Spawn timer for enemies
+enemy_spawn_timer = 0
+enemy_spawn_rate = 30  # Spawn an enemy every 30 frames
+
+# Main game loop
+while running:
+    clock.tick(60)  # 60 FPS
+    
+    # Event handling
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_SPACE and not game_over:
+                player.shoot()
+            if game_over:
+                if event.key == pygame.K_r:
+                    # Restart game
+                    game_over = False
+                    score = 0
+                    all_sprites.empty()
+                    enemies.empty()
+                    bullets.empty()
+                    explosions.empty()
+                    player = Player()
+                    all_sprites.add(player)
+                    enemy_spawn_timer = 0
+                elif event.key == pygame.K_q:
+                    running = False
+    
+    if not game_over:
+        # Update sprites
+        all_sprites.update()
+        
+        # Spawn enemies
+        enemy_spawn_timer += 1
+        if enemy_spawn_timer >= enemy_spawn_rate:
+            enemy = Enemy()
+            all_sprites.add(enemy)
+            enemies.add(enemy)
+            enemy_spawn_timer = 0
+            # Increase difficulty
+            if enemy_spawn_rate > 15:
+                enemy_spawn_rate -= 0.5
+        
+        # Check bullet-enemy collisions
+        hits = pygame.sprite.groupcollide(enemies, bullets, False, False)
+        for enemy in hits:
+            for bullet in hits[enemy]:
+                bullet.kill()
+                enemy.health -= 25
+                if enemy.health <= 0:
+                    enemy.kill()
+                    score += 10
+                    create_explosion(enemy.rect.centerx, enemy.rect.centery)
+        
+        # Check player-enemy collisions
+        hits = pygame.sprite.spritecollide(player, enemies, True)
+        for enemy in hits:
+            player.health -= 25
+            create_explosion(enemy.rect.centerx, enemy.rect.centery)
+            if player.health <= 0:
+                game_over = True
+        
+        # Check if player is off-screen (out of bounds)
+        if player.health <= 0:
+            game_over = True
+    
+    # Drawing
+    screen.fill(BLACK)
+    all_sprites.draw(screen)
+    
+    # Draw HUD
+    score_text = font.render(f"Score: {score}", True, WHITE)
+    health_text = font.render(f"Health: {player.health if not game_over else 0}", True, WHITE)
+    screen.blit(score_text, (10, 10))
+    screen.blit(health_text, (SCREEN_WIDTH - 250, 10))
+    
+    # Draw game over screen
+    if game_over:
+        draw_game_over_screen()
+    
+    pygame.display.flip()
+
+pygame.quit()
